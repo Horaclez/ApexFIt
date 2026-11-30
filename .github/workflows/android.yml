@@ -1,0 +1,55 @@
+name: Android APK
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Instalar dependencias
+        run: npm install --no-audit --no-fund
+
+      - name: Compilar la app web
+        run: npm run build
+
+      - name: Crear proyecto Android (Capacitor)
+        run: |
+          if [ ! -d android ]; then npx cap add android; fi
+
+      - name: Permisos de GPS en Android
+        run: node scripts/patch-android.mjs
+
+      - name: Generar íconos y pantalla de carga
+        run: npx capacitor-assets generate --android
+
+      - name: Sincronizar web con Android
+        run: npx cap sync android
+
+      - name: Compilar APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Guardar APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ApexFit-android-apk
+          path: android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
